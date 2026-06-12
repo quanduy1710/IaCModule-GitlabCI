@@ -105,8 +105,9 @@ Any config can be overridden per repo by committing a local copy (`.gitleaks.tom
 
 ## Prerequisites
 
-- **GitLab** 16.0+ (SaaS or self-managed) with CI/CD enabled and a runner that can
-  run Docker images (the `docker` tag in `default:tags` — adjust to your runners).
+- **GitLab** 16.8+ (SaaS or self-managed) with CI/CD enabled and a runner that can
+  run Docker images. Jobs are untagged by default (gitlab.com shared runners pick
+  them up); if your runners require tags, set `default: tags: [...]` in your repo.
 - A **group** to hold the templates repo and the module repos (e.g. `platform/`).
 - Permission to create **Project/Group Access Tokens** and set **CI/CD variables**.
 - If publishing to TFE/TFC: an org + an API token with manage-modules.

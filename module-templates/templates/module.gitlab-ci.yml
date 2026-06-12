@@ -78,8 +78,11 @@ workflow:
     - when: never
 
 default:
-  tags:
-    - docker
+  # No runner tags by default, so jobs run on instance/shared runners out of the
+  # box (e.g. gitlab.com SaaS). If your runners require tags, override in the
+  # module repo's .gitlab-ci.yml:
+  #   default:
+  #     tags: [docker]
   interruptible: true
   # Auto-retry infra flakes (runner died, GitLab API hiccup) — never script failures.
   retry:
