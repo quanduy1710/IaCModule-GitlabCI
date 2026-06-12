@@ -26,6 +26,9 @@ if [[ ${#CHANGED_DIRS[@]} -eq 0 ]]; then
   exit 0
 fi
 
+# Authenticate against TFE only when there is actually something to plan.
+bash "${CI_TEMPLATES_DIR:-/tmp/ci-templates}/scripts/setup-terraform-creds.sh"
+
 rc=0
 for dir in "${CHANGED_DIRS[@]}"; do
   log "Standard plan: ${dir}"

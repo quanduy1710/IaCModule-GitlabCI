@@ -118,6 +118,9 @@ default:
         "$CI_TEMPLATES_DIR"
 
 # Write TFE credentials so the terraform CLI can drive cloud-backed runs.
+# (The plan/apply scripts call setup-terraform-creds.sh themselves AFTER the
+# "no changed folders" early exit, so pipelines that touch no terraform roots
+# pass without TFE_TOKEN. Kept for repos that want it as a before_script.)
 .tfe_credentials:
   before_script:
     - bash "${CI_TEMPLATES_DIR}/scripts/setup-terraform-creds.sh"

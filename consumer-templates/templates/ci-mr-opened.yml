@@ -143,7 +143,6 @@ tfe:speculative-plan:
       artifacts: true
   before_script:
     - !reference [.ci_bootstrap, before_script]
-    - !reference [.tfe_credentials, before_script]
   script:
     - bash "${CI_TEMPLATES_DIR}/scripts/tfe-speculative-plan.sh"
   artifacts:

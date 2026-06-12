@@ -54,7 +54,6 @@ tfe:standard-plan:
       artifacts: true
   before_script:
     - !reference [.ci_bootstrap, before_script]
-    - !reference [.tfe_credentials, before_script]
   script:
     - bash "${CI_TEMPLATES_DIR}/scripts/tfe-standard-plan.sh"
   artifacts:
@@ -90,7 +89,6 @@ tfe:apply:
     name: production
   before_script:
     - !reference [.ci_bootstrap, before_script]
-    - !reference [.tfe_credentials, before_script]
   script:
     - bash "${CI_TEMPLATES_DIR}/scripts/tfe-apply.sh"
   cache: !reference [.tf_cache, cache]
