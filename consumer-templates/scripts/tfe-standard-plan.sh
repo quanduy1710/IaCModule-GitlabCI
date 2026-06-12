@@ -20,7 +20,7 @@ REPORT="standard-plan-report.md"
 } > "$REPORT"
 
 load_changed_dirs
-if [[ ${#CHANGED_DIRS[@]:-0} -eq 0 ]]; then
+if [[ ${#CHANGED_DIRS[@]} -eq 0 ]]; then
   echo "No deployable root folders changed — nothing to apply." >> "$REPORT"
   log "Nothing to plan."
   exit 0

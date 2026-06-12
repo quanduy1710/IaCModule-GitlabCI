@@ -112,8 +112,12 @@ tf:static-check:
   artifacts:
     when: always
     expire_in: 1 week
+    # checkov's --output-file-path "console,checkov-static.xml" writes the
+    # junitxml output to the FILE checkov-static.xml (not into a directory).
+    paths:
+      - checkov-static.xml
     reports:
-      junit: checkov-static.xml/results_junitxml.xml
+      junit: checkov-static.xml
 
 # -----------------------------------------------------------------------------
 # 5. REMOTE MODULE CHECK (checkov) — validate the module as a consumer uses it
@@ -134,8 +138,10 @@ tf:remote-module-check:
   artifacts:
     when: always
     expire_in: 1 week
+    paths:
+      - checkov-remote.xml
     reports:
-      junit: checkov-remote.xml/results_junitxml.xml
+      junit: checkov-remote.xml
 
 # -----------------------------------------------------------------------------
 # 6. DOCUMENT GENERATION (terraform-docs) — inject inputs/outputs table into

@@ -28,6 +28,11 @@ resource "aws_db_instance" "this" {
   vpc_security_group_ids = var.vpc_security_group_ids
   multi_az               = var.multi_az
   publicly_accessible    = var.publicly_accessible
+  parameter_group_name   = local.is_postgres ? aws_db_parameter_group.logging[0].name : null
+
+  performance_insights_enabled = var.performance_insights_enabled
+  monitoring_interval          = var.monitoring_interval
+  monitoring_role_arn          = local.monitoring_enabled ? aws_iam_role.monitoring[0].arn : null
 
   storage_encrypted = var.storage_encrypted
   kms_key_id        = var.kms_key_id

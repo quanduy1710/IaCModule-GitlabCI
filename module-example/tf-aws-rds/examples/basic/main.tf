@@ -13,7 +13,7 @@ module "rds" {
   username   = "appuser"
   subnet_ids = var.subnet_ids
 
-  multi_az            = false
+  multi_az            = true
   deletion_protection = true
 
   tags = {

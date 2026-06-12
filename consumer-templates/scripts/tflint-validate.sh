@@ -8,7 +8,7 @@ export TFLINT_PLUGIN_DIR="${TFLINT_PLUGIN_DIR:-$CI_PROJECT_DIR/.cache/tflint}"
 mkdir -p "$TFLINT_PLUGIN_DIR"
 
 load_changed_dirs
-if [[ ${#CHANGED_DIRS[@]:-0} -eq 0 ]]; then
+if [[ ${#CHANGED_DIRS[@]} -eq 0 ]]; then
   log "No changed root folders — nothing to lint."
   exit 0
 fi
@@ -19,7 +19,7 @@ tflint --init --config "$CONFIG"
 rc=0
 for dir in "${CHANGED_DIRS[@]}"; do
   log "tflint: ${dir}"
-  if ! tflint --chdir="$dir" --config "$CONFIG" --call-module-type=all --no-color; then
+  if ! tflint --chdir="$dir" --config "$CONFIG" --call-module-type=local --no-color; then
     warn "tflint reported issues in ${dir}"
     rc=1
   fi

@@ -21,7 +21,7 @@ SUMMARY="plan-summary.md"
 } > "$SUMMARY"
 
 load_changed_dirs
-if [[ ${#CHANGED_DIRS[@]:-0} -eq 0 ]]; then
+if [[ ${#CHANGED_DIRS[@]} -eq 0 ]]; then
   echo "No deployable root folders changed — nothing to plan." >> "$SUMMARY"
   log "Nothing to plan."
   exit 0

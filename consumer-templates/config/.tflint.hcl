@@ -1,6 +1,9 @@
 # tflint config — variable/input validation for live-infra roots.
 config {
-  call_module_type = "all"
+  # "local" only: remote/registry modules (e.g. private TFE registry) cannot be
+  # downloaded at lint time without terraform init + registry credentials —
+  # with "all" tflint fails with "module is not found".
+  call_module_type = "local"
   force            = false
 }
 

@@ -7,7 +7,7 @@ source "${CI_TEMPLATES_DIR:-/tmp/ci-templates}/scripts/lib.sh"
 export TF_PLUGIN_CACHE_DIR="${TF_PLUGIN_CACHE_DIR:-$CI_PROJECT_DIR/.cache/terraform-plugins}"
 
 load_changed_dirs
-if [[ ${#CHANGED_DIRS[@]:-0} -eq 0 ]]; then
+if [[ ${#CHANGED_DIRS[@]} -eq 0 ]]; then
   log "No changed folders to apply."
   exit 0
 fi

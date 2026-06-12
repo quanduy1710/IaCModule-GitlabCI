@@ -69,9 +69,26 @@ variable "vpc_security_group_ids" {
 }
 
 variable "multi_az" {
-  description = "Whether to deploy a Multi-AZ standby."
+  description = "Whether to deploy a Multi-AZ standby. Defaults to true; set to false only for non-critical environments."
   type        = bool
-  default     = false
+  default     = true
+}
+
+variable "performance_insights_enabled" {
+  description = "Whether Performance Insights is enabled."
+  type        = bool
+  default     = true
+}
+
+variable "monitoring_interval" {
+  description = "Enhanced Monitoring interval in seconds. 0 disables Enhanced Monitoring; the module creates the required IAM monitoring role when enabled."
+  type        = number
+  default     = 60
+
+  validation {
+    condition     = contains([0, 1, 5, 10, 15, 30, 60], var.monitoring_interval)
+    error_message = "monitoring_interval must be one of 0, 1, 5, 10, 15, 30, 60."
+  }
 }
 
 variable "publicly_accessible" {
