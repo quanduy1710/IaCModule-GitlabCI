@@ -1,0 +1,23 @@
+# infra-live — live infrastructure (consumer) CI/CD.
+# All pipeline logic lives in the central consumer templates repo.
+
+include:
+  - project: 'platform/gitlab-ci-iac-consumer-templates'
+    ref: v1.0.0
+    file: '/templates/consumer.gitlab-ci.yml'
+
+variables:
+  CI_TEMPLATES_REF: "v1.0.0"   # keep aligned with the include ref above
+  TFE_HOST: "app.terraform.io" # or your self-managed TFE host
+
+# Required CI/CD variables (Settings > CI/CD > Variables), masked & protected:
+#   CI_BOT_TOKEN — Project Access Token (Maintainer; scopes: api, write_repository).
+#                  Danger, fmt autocommit, change-summary commit/comment.
+#   TFE_TOKEN    — TFE/HCP Terraform API token (team token with plan/apply on the
+#                  workspaces). Used to authenticate the terraform CLI cloud backend.
+#
+# Optional:
+#   CI_BOT_USERNAME / CI_BOT_NAME / CI_BOT_EMAIL — bot commit identity.
+#
+# Each deployable root folder (e.g. environments/dev/rds) must contain a
+# `cloud {}` block naming its TFE organization + workspace.

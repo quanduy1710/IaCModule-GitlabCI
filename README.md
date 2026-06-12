@@ -335,8 +335,42 @@ Squash-merge with a conventional MR title, or ensure commits follow the format.
 - **Versioning:** keep the include `ref:` and `CI_TEMPLATES_REF` in sync when
   cutting a new templates version (and the optional toolbox image tag).
 
+---
+
+## Consumer (live-infra) pipeline
+
+A second, separate templates set drives **infrastructure provisioning** via TFE/
+HCP Terraform runs. It lives in `consumer-templates/` (its own repo,
+`platform/gitlab-ci-iac-consumer-templates`) with a sample consumer in
+`consumer-example/infra-live/`.
+
+```
+ci-mr-opened (MR → main)                         ci-main-apply (push to main)
+┌───────────────────────────────────────┐       ┌────────────────────────────────┐
+│ detect  │ changed-folder detection     │       │ detect │ changed-folder detection│
+│ validate│ Danger | gitleaks | fmt | tflint      │ plan   │ standard plan (saved)   │
+│ plan    │ SPECULATIVE plan (TFE):       │ merge │        │  + cost + Sentinel       │
+│         │  plan + cost + Sentinel       │ ────▶ │ apply  │ MANUAL approval → apply │
+│ summary │ commit + comment recap to MR  │       └────────────────────────────────┘
+└───────────────────────────────────────┘
+```
+
+Key mechanics:
+- **TFE integration via the Terraform CLI `cloud {}` backend.** Each deployable
+  root folder names its workspace in a `cloud {}` block; the pipeline auto-detects
+  those folders from the diff (`scripts/detect-changed-dirs.sh`).
+- **Speculative plan on MR** = `terraform plan` (no `-out`) → a TFE speculative run
+  that never locks state or applies, with cost estimation + Sentinel run by TFE.
+- **Manual apply on main** = `terraform plan -out` (saved plan) → manual GitLab job
+  → `terraform apply <saved plan>`, so approval applies exactly what was reviewed.
+- **Variable/input validation** uses tflint (`config/.tflint.hcl`); MR validation,
+  gitleaks, and fmt-autocommit mirror the module pipeline.
+
+Required CI/CD variables on a consumer repo: `CI_BOT_TOKEN` (Maintainer) and
+`TFE_TOKEN`. Each root folder needs a TFE workspace (CLI-driven workflow) with AWS
+creds as workspace env vars. See `consumer-example/infra-live/README.md`.
+
 ## Not included yet
 
-The **consumer/live-infra** templates (plan/apply with state, environment
-promotion, drift detection) are a separate set — say the word and I'll add a
-`consumer-templates/` alongside this.
+Environment promotion (dev→staging→prod gating) and scheduled drift detection are
+natural follow-ons to the consumer pipeline — ask and I'll add them.

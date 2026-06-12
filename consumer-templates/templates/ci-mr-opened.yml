@@ -1,0 +1,164 @@
+# =============================================================================
+# ci-mr-opened — Merge Request pipeline for live-infra (consumer) repos
+#
+# Runs on MRs targeting main:
+#   detect   : detect:changes        (which root folders changed)
+#   validate : mr:validation | mr:sensitive-data | tf:fmt | tf:validate-inputs
+#   plan     : tfe:speculative-plan  (TFE speculative run: plan + cost + policy)
+#   summary  : tf:change-summary     (commit + post the recap to the MR)
+# =============================================================================
+
+.mr_rules: &mr_rules
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
+
+.git_push_setup: &git_push_setup
+  - git config user.email "${CI_BOT_EMAIL:-ci-bot@noreply.local}"
+  - git config user.name "${CI_BOT_NAME:-gitlab-ci-bot}"
+  - git remote set-url origin
+      "https://oauth2:${CI_BOT_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
+  - git fetch origin "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"
+  - git checkout "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"
+
+# -----------------------------------------------------------------------------
+# CHANGED FOLDERS DETECTION — find the root folders touched by this MR.
+# Writes changed-dirs.txt (one root per line), consumed by later jobs.
+# -----------------------------------------------------------------------------
+detect:changes:
+  stage: detect
+  image:
+    name: "$TERRAFORM_IMAGE"
+    entrypoint: [""]
+  <<: *mr_rules
+  variables:
+    GIT_DEPTH: "0"
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+  script:
+    - bash "${CI_TEMPLATES_DIR}/scripts/detect-changed-dirs.sh"
+  artifacts:
+    paths:
+      - changed-dirs.txt
+    expire_in: 1 day
+
+# -----------------------------------------------------------------------------
+# MR VALIDATION (Danger) — same rules as the module pipeline.
+# -----------------------------------------------------------------------------
+mr:validation:
+  stage: validate
+  image: "$DANGER_IMAGE"
+  <<: *mr_rules
+  variables:
+    DANGER_GITLAB_API_TOKEN: "$CI_BOT_TOKEN"
+    DANGER_GITLAB_HOST: "$CI_SERVER_HOST"
+    DANGER_GITLAB_API_BASE_URL: "$CI_API_V4_URL"
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+    - gem install --no-document danger danger-gitlab
+  script:
+    - danger --dangerfile="${CI_TEMPLATES_DIR}/config/Dangerfile"
+        --fail-on-errors=true --verbose
+
+# -----------------------------------------------------------------------------
+# SENSITIVE DATA DETECTION (gitleaks) — scan the MR commit range.
+# -----------------------------------------------------------------------------
+mr:sensitive-data:
+  stage: validate
+  image:
+    name: "$GITLEAKS_IMAGE"
+    entrypoint: [""]
+  <<: *mr_rules
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+  script:
+    - bash "${CI_TEMPLATES_DIR}/scripts/gitleaks-scan.sh"
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - gitleaks-report.json
+    reports:
+      sast: gitleaks-report.json
+
+# -----------------------------------------------------------------------------
+# TERRAFORM FMT — check formatting; auto-fix + commit back to the MR if needed.
+# -----------------------------------------------------------------------------
+tf:fmt:
+  stage: validate
+  image:
+    name: "$TERRAFORM_IMAGE"
+    entrypoint: [""]
+  <<: *mr_rules
+  variables:
+    GIT_DEPTH: "0"
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+    - *git_push_setup
+  script:
+    - bash "${CI_TEMPLATES_DIR}/scripts/tf-fmt-autocommit.sh"
+
+# -----------------------------------------------------------------------------
+# VARIABLE / INPUT VALIDATION (tflint) — lint each changed root folder.
+# -----------------------------------------------------------------------------
+tf:validate-inputs:
+  stage: validate
+  image:
+    name: "$TFLINT_IMAGE"
+    entrypoint: [""]
+  <<: *mr_rules
+  needs:
+    - job: detect:changes
+      artifacts: true
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+  script:
+    - bash "${CI_TEMPLATES_DIR}/scripts/tflint-validate.sh"
+  cache: !reference [.tf_cache, cache]
+
+# -----------------------------------------------------------------------------
+# SPECULATIVE PLAN — for each changed folder run `terraform plan` against its
+# cloud workspace. This creates a TFE SPECULATIVE run (no state lock, no apply)
+# that also runs cost estimation + Sentinel policy checks. Output is captured
+# into plan-summary.md.
+# -----------------------------------------------------------------------------
+tfe:speculative-plan:
+  stage: plan
+  image:
+    name: "$TERRAFORM_IMAGE"
+    entrypoint: [""]
+  <<: *mr_rules
+  needs:
+    - job: detect:changes
+      artifacts: true
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+    - !reference [.tfe_credentials, before_script]
+  script:
+    - bash "${CI_TEMPLATES_DIR}/scripts/tfe-speculative-plan.sh"
+  artifacts:
+    when: always
+    paths:
+      - plan-summary.md
+    expire_in: 1 week
+  cache: !reference [.tf_cache, cache]
+
+# -----------------------------------------------------------------------------
+# CHANGE SUMMARY — commit plan-summary.md back to the MR branch and post it as
+# an MR comment so reviewers see the infra impact inline.
+# -----------------------------------------------------------------------------
+tf:change-summary:
+  stage: summary
+  image:
+    name: "$TERRAFORM_IMAGE"
+    entrypoint: [""]
+  <<: *mr_rules
+  needs:
+    - job: tfe:speculative-plan
+      artifacts: true
+  variables:
+    GIT_DEPTH: "0"
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+    - *git_push_setup
+  script:
+    - bash "${CI_TEMPLATES_DIR}/scripts/change-summary.sh"

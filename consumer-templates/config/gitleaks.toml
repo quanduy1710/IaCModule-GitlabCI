@@ -1,0 +1,16 @@
+# gitleaks config for live-infra repos.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allowlist for Terraform live-infra repos"
+paths = [
+  '''(.*/)?\.terraform/.*''',
+  '''(.*/)?\.terraform\.lock\.hcl''',
+  '''(.*/)?\.cache/.*''',
+  '''(.*/)?docs/plan-summary\.md''',
+  '''(.*/)?.*\.tfvars\.example''',
+]
+regexes = [
+  '''(?i)(example|dummy|changeme|placeholder|xxxx+|<.*>)''',
+]

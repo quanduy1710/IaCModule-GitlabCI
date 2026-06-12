@@ -1,0 +1,87 @@
+# =============================================================================
+# ci-main-apply — Post-merge pipeline for live-infra (consumer) repos
+#
+# Runs on push to main (after an MR merges):
+#   detect : detect:changes        (which root folders changed in the merge)
+#   plan   : tfe:standard-plan      (STANDARD run with state -> SAVED plan + cost + policy)
+#   apply  : tfe:apply              (MANUAL approval -> terraform apply <saved plan>)
+#
+# The saved plan (`terraform plan -out`) means the manual apply applies exactly
+# what was planned & policy-checked — no re-plan drift between approval and apply.
+# =============================================================================
+
+.main_rules: &main_rules
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+
+# -----------------------------------------------------------------------------
+# CHANGED FOLDERS DETECTION (merge range on main).
+# -----------------------------------------------------------------------------
+detect:changes:main:
+  stage: detect
+  image:
+    name: "$TERRAFORM_IMAGE"
+    entrypoint: [""]
+  <<: *main_rules
+  variables:
+    GIT_DEPTH: "0"
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+  script:
+    - bash "${CI_TEMPLATES_DIR}/scripts/detect-changed-dirs.sh"
+  artifacts:
+    paths:
+      - changed-dirs.txt
+    expire_in: 1 week
+
+# -----------------------------------------------------------------------------
+# STANDARD PLAN — for each changed folder run a real (stateful) plan and SAVE it.
+# Cost estimation + Sentinel run in TFE. Produces tfplan files + a report.
+# -----------------------------------------------------------------------------
+tfe:standard-plan:
+  stage: plan
+  image:
+    name: "$TERRAFORM_IMAGE"
+    entrypoint: [""]
+  <<: *main_rules
+  needs:
+    - job: detect:changes:main
+      artifacts: true
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+    - !reference [.tfe_credentials, before_script]
+  script:
+    - bash "${CI_TEMPLATES_DIR}/scripts/tfe-standard-plan.sh"
+  artifacts:
+    when: always
+    paths:
+      - standard-plan-report.md
+      - .tfplans/
+      - changed-dirs.txt
+    expire_in: 1 week
+  cache: !reference [.tf_cache, cache]
+
+# -----------------------------------------------------------------------------
+# APPLY — MANUAL gate. A human reviews the standard plan + cost + policy, then
+# triggers this job to apply the saved plan in TFE.
+# -----------------------------------------------------------------------------
+tfe:apply:
+  stage: apply
+  image:
+    name: "$TERRAFORM_IMAGE"
+    entrypoint: [""]
+  needs:
+    - job: tfe:standard-plan
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+      when: manual
+  allow_failure: false
+  environment:
+    name: production
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+    - !reference [.tfe_credentials, before_script]
+  script:
+    - bash "${CI_TEMPLATES_DIR}/scripts/tfe-apply.sh"
+  cache: !reference [.tf_cache, cache]

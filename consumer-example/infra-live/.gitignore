@@ -1,0 +1,11 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+.cache/
+.tfplans/
+tfplan.bin
+*.tfplan
+plan-summary.md
+# keep example tfvars, ignore real secret tfvars
+secrets.auto.tfvars

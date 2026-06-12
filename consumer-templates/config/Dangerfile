@@ -1,0 +1,50 @@
+# Dangerfile — MR hygiene rules for live-infra (consumer) repos.
+# Same baseline rules as the module pipeline.
+
+def env_int(name, default)
+  (ENV[name] || default).to_i
+end
+
+MAX_LINES   = env_int("MR_MAX_CHANGED_LINES", "400")
+WARN_LINES  = env_int("MR_WARN_CHANGED_LINES", "200")
+MAX_COMMITS = env_int("MR_MAX_COMMITS", "20")
+MAX_FILES   = env_int("MR_MAX_CHANGED_FILES", "40")
+
+mr            = gitlab.mr_json
+source_branch = mr["source_branch"]
+target_branch = mr["target_branch"]
+title         = mr["title"].to_s
+description    = mr["description"].to_s
+
+# hotfix/* may only target main.
+if source_branch.start_with?("hotfix/") && target_branch != "main"
+  fail("`hotfix/*` branches may only be merged into `main` (this MR targets `#{target_branch}`).")
+end
+
+if title =~ /\A(\[?WIP\]?|Draft:)/i
+  fail("MR is marked WIP/Draft — mark it ready before review.")
+end
+unless title =~ /\A(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\(.+\))?!?: .+/
+  warn("MR title should follow Conventional Commits, e.g. `feat(dev/rds): bump instance size`.")
+end
+fail("MR title is too short.") if title.strip.length < 10
+fail("Please add a meaningful MR description (what changed and why).") if description.strip.length < 20
+
+changed_lines = git.insertions + git.deletions
+changed_files = git.modified_files.size + git.added_files.size + git.deleted_files.size
+commit_count  = git.commits.size
+
+if changed_lines > MAX_LINES
+  fail("This MR changes #{changed_lines} lines (> #{MAX_LINES}). Split it into smaller MRs.")
+elsif changed_lines > WARN_LINES
+  warn("This MR changes #{changed_lines} lines (> #{WARN_LINES}). Consider splitting it.")
+end
+fail("This MR has #{commit_count} commits (> #{MAX_COMMITS}). Squash before merging.") if commit_count > MAX_COMMITS
+warn("This MR touches #{changed_files} files (> #{MAX_FILES}). Review carefully.") if changed_files > MAX_FILES
+
+# Live-infra nudge: tfvars changes are high-impact.
+if (git.modified_files + git.added_files).any? { |f| f.end_with?(".tfvars") }
+  message("⚠️ This MR changes `.tfvars` — double-check the speculative plan summary before merging.")
+end
+
+message("Thanks! ✅ MR validation finished. See the speculative plan summary for infra impact.")
