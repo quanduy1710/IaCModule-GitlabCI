@@ -21,10 +21,18 @@ release:semantic:
   stage: release
   image: "$NODE_IMAGE"
   <<: *main_rules
+  # Never auto-cancel a release mid-flight (it tags + publishes a GitLab release).
+  interruptible: false
   variables:
     GIT_DEPTH: "0"
     GITLAB_TOKEN: "$CI_BOT_TOKEN"
     GL_TOKEN: "$CI_BOT_TOKEN"
+    npm_config_cache: "$CI_PROJECT_DIR/.cache/npm"
+  # Cache npm's download cache so the semantic-release install is mostly offline.
+  cache:
+    key: npm-semantic-release
+    paths:
+      - .cache/npm
   before_script:
     - !reference [.ci_bootstrap, before_script]
     - !reference [.install_semantic_release, before_script]
@@ -53,6 +61,7 @@ publish:tfe:
   image:
     name: "$TERRAFORM_IMAGE"
     entrypoint: [""]
+  interruptible: false
   needs:
     - job: release:semantic
       artifacts: true
@@ -72,6 +81,7 @@ publish:gitlab:
   image:
     name: "$TERRAFORM_IMAGE"
     entrypoint: [""]
+  interruptible: false
   needs:
     - job: release:semantic
       artifacts: true

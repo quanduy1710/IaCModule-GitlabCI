@@ -17,12 +17,16 @@
 # -----------------------------------------------------------------------------
 # CHANGED FOLDERS DETECTION (merge range on main).
 # -----------------------------------------------------------------------------
+# NOTE: every job here is `interruptible: false`. detect-changed-dirs only looks
+# at the commit range of ITS OWN push, so auto-cancelling an older main pipeline
+# in favour of a newer one would silently drop that merge's plan/apply.
 detect:changes:main:
   stage: detect
   image:
     name: "$TERRAFORM_IMAGE"
     entrypoint: [""]
   <<: *main_rules
+  interruptible: false
   variables:
     GIT_DEPTH: "0"
   before_script:
@@ -44,6 +48,7 @@ tfe:standard-plan:
     name: "$TERRAFORM_IMAGE"
     entrypoint: [""]
   <<: *main_rules
+  interruptible: false
   needs:
     - job: detect:changes:main
       artifacts: true
@@ -70,6 +75,10 @@ tfe:apply:
   image:
     name: "$TERRAFORM_IMAGE"
     entrypoint: [""]
+  interruptible: false
+  # Never auto-retry an apply: a retry after a mid-apply failure could re-drive
+  # a half-finished run. A human re-triggers after inspecting the TFE run.
+  retry: 0
   needs:
     - job: tfe:standard-plan
       artifacts: true

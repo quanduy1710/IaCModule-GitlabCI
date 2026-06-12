@@ -88,11 +88,11 @@ after which jobs call `${CI_TEMPLATES_DIR}/scripts/*.sh` and `/config/*`.
 
 | Job(s) | Public image | Installed at runtime |
 |---|---|---|
-| `mr:validation` | `ruby:3.2` | danger, danger-gitlab |
+| `mr:validation` | `ruby:3.3` | danger, danger-gitlab (cached + pinned) |
 | `mr:sensitive-data` | `zricethezav/gitleaks` | — |
 | `tf:fmt`, `docs:generate` | `hashicorp/terraform:1.9.5` | terraform-docs (docs only) |
 | `tf:static-check`, `tf:remote-module-check` | `bridgecrew/checkov` | terraform-docs (remote only) |
-| `release:semantic` | `node:20` | semantic-release + plugins |
+| `release:semantic` | `node:22` | semantic-release + plugins (npm cache) |
 | `publish:tfe` / `publish:gitlab` | `hashicorp/terraform:1.9.5` | — |
 
 Any config can be overridden per repo by committing a local copy (`.gitleaks.toml`,
@@ -185,12 +185,14 @@ Set in the consumer `.gitlab-ci.yml` under `variables:`, or as CI/CD variables.
 | `CI_TEMPLATES_TOKEN` | `$CI_JOB_TOKEN` | Token used to clone templates. Set to a PAT if the job token isn't allowlisted. |
 | `MODULE_REGISTRY` | `gitlab` | `gitlab` → `publish:gitlab`; `tfe` → `publish:tfe`. |
 | `TFE_HOST` | `https://app.terraform.io` | TFE/TFC base URL (only used when `MODULE_REGISTRY=tfe`). |
-| `DANGER_IMAGE` | `ruby:3.2` | Image for MR validation. |
-| `GITLEAKS_IMAGE` | `zricethezav/gitleaks:latest` | Image for secret scanning. |
+| `DANGER_IMAGE` | `ruby:3.3` | Image for MR validation. |
+| `GITLEAKS_IMAGE` | `zricethezav/gitleaks:v8.30.1` | Image for secret scanning. |
 | `TERRAFORM_IMAGE` | `hashicorp/terraform:1.9.5` | Image for fmt/docs/publish. |
-| `CHECKOV_IMAGE` | `bridgecrew/checkov:latest` | Image for static/remote checks. |
-| `NODE_IMAGE` | `node:20` | Image for semantic-release. |
+| `CHECKOV_IMAGE` | `bridgecrew/checkov:3.3.1` | Image for static/remote checks. |
+| `NODE_IMAGE` | `node:22` | Image for semantic-release. |
 | `TERRAFORM_DOCS_VERSION` | `0.19.0` | terraform-docs version installed at runtime. |
+| `DANGER_VERSION` | `9.5.3` | danger gem version installed at runtime. |
+| `DANGER_GITLAB_VERSION` | `10.0.0` | danger-gitlab gem version installed at runtime. |
 | `MR_MAX_CHANGED_LINES` | `400` | Danger: hard-fail above this many changed lines. |
 | `MR_WARN_CHANGED_LINES` | `200` | Danger: warn above this. |
 | `MR_MAX_COMMITS` | `20` | Danger: hard-fail above this many commits. |

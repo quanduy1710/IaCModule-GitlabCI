@@ -29,13 +29,22 @@ mr:validation:
   stage: validate
   image: "$DANGER_IMAGE"
   <<: *mr_rules
+  needs: []
   variables:
     DANGER_GITLAB_API_TOKEN: "$CI_BOT_TOKEN"
     DANGER_GITLAB_HOST: "$CI_SERVER_HOST"
     DANGER_GITLAB_API_BASE_URL: "$CI_API_V4_URL"
+    GEM_HOME: "$CI_PROJECT_DIR/.cache/gems"
+  # Pinned versions + cached GEM_HOME: install is a no-op on a warm cache.
+  cache:
+    key: "danger-gems-${DANGER_VERSION}"
+    paths:
+      - .cache/gems
   before_script:
     - !reference [.ci_bootstrap, before_script]
-    - gem install --no-document danger danger-gitlab
+    - export PATH="${GEM_HOME}/bin:${PATH}"
+    - gem install --no-document danger -v "${DANGER_VERSION}"
+    - gem install --no-document danger-gitlab -v "${DANGER_GITLAB_VERSION}"
   script:
     - danger --dangerfile="${CI_TEMPLATES_DIR}/config/Dangerfile"
         --fail-on-errors=true --verbose
@@ -49,6 +58,7 @@ mr:sensitive-data:
     name: "$GITLEAKS_IMAGE"
     entrypoint: [""]
   <<: *mr_rules
+  needs: []
   before_script:
     - !reference [.ci_bootstrap, before_script]
   script:
@@ -70,6 +80,7 @@ tf:fmt:
     name: "$TERRAFORM_IMAGE"
     entrypoint: [""]
   <<: *mr_rules
+  needs: []
   variables:
     GIT_DEPTH: "0"
   before_script:
@@ -88,6 +99,7 @@ tf:static-check:
     name: "$CHECKOV_IMAGE"
     entrypoint: [""]
   <<: *mr_rules
+  needs: []
   before_script:
     - !reference [.ci_bootstrap, before_script]
   script:
@@ -113,6 +125,7 @@ tf:remote-module-check:
     name: "$CHECKOV_IMAGE"
     entrypoint: [""]
   <<: *mr_rules
+  needs: []
   before_script:
     - !reference [.ci_bootstrap, before_script]
     - !reference [.install_terraform_docs, before_script]
@@ -134,6 +147,10 @@ docs:generate:
     name: "$TERRAFORM_IMAGE"
     entrypoint: [""]
   <<: *mr_rules
+  # Both this job and tf:fmt push to the MR source branch — depending on tf:fmt
+  # keeps them serialized (no concurrent-push race) while still starting as soon
+  # as fmt finishes instead of waiting for the whole scan stage.
+  needs: ["tf:fmt"]
   variables:
     GIT_DEPTH: "0"
   before_script:
