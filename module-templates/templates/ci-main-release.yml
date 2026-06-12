@@ -65,11 +65,20 @@ publish:tfe:
   needs:
     - job: release:semantic
       artifacts: true
+  # NEW_RELEASE_PUBLISHED is a dotenv variable produced by release:semantic, so
+  # it cannot be used in `rules:` (those are evaluated at pipeline creation,
+  # before the variable exists). The job is always created; the script exits
+  # early when no release was cut.
   rules:
-    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push" && $MODULE_REGISTRY == "tfe" && $NEW_RELEASE_PUBLISHED == "true"'
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push" && $MODULE_REGISTRY == "tfe"'
   before_script:
     - !reference [.ci_bootstrap, before_script]
   script:
+    - |
+      if [ "${NEW_RELEASE_PUBLISHED:-false}" != "true" ]; then
+        echo "No new release published by release:semantic — nothing to publish."
+        exit 0
+      fi
     - bash "${CI_TEMPLATES_DIR}/scripts/tfe-publish.sh"
 
 # -----------------------------------------------------------------------------
@@ -85,9 +94,15 @@ publish:gitlab:
   needs:
     - job: release:semantic
       artifacts: true
+  # See publish:tfe — NEW_RELEASE_PUBLISHED is dotenv, unusable in `rules:`.
   rules:
-    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push" && $MODULE_REGISTRY == "gitlab" && $NEW_RELEASE_PUBLISHED == "true"'
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push" && $MODULE_REGISTRY == "gitlab"'
   before_script:
     - !reference [.ci_bootstrap, before_script]
   script:
+    - |
+      if [ "${NEW_RELEASE_PUBLISHED:-false}" != "true" ]; then
+        echo "No new release published by release:semantic — nothing to publish."
+        exit 0
+      fi
     - bash "${CI_TEMPLATES_DIR}/scripts/gitlab-publish.sh"
