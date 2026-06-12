@@ -1,0 +1,83 @@
+# =============================================================================
+# ci-main-release — Release pipeline for Terraform modules
+#
+# Triggered on a push to main (i.e. an MR merged):
+#   release stage : release:semantic  (changelog + semver bump + tag + GitLab release)
+#   publish stage : publish:tfe       (TFE/TFC private registry)   [MODULE_REGISTRY=tfe]
+#                   publish:gitlab    (GitLab module registry)     [MODULE_REGISTRY=gitlab]
+#
+# Exactly one publish job runs, chosen by MODULE_REGISTRY, and only when
+# release:semantic actually cut a new version (NEW_RELEASE_PUBLISHED=true).
+# =============================================================================
+
+.main_rules: &main_rules
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+
+# -----------------------------------------------------------------------------
+# 1. SEMANTIC VERSION RELEASE — changelog + semver bump + tag + GitLab release
+# -----------------------------------------------------------------------------
+release:semantic:
+  stage: release
+  image: "$NODE_IMAGE"
+  <<: *main_rules
+  variables:
+    GIT_DEPTH: "0"
+    GITLAB_TOKEN: "$CI_BOT_TOKEN"
+    GL_TOKEN: "$CI_BOT_TOKEN"
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+    - !reference [.install_semantic_release, before_script]
+    - git config user.email "${CI_BOT_EMAIL:-ci-bot@noreply.local}"
+    - git config user.name "${CI_BOT_NAME:-gitlab-ci-bot}"
+    - git remote set-url origin
+        "https://oauth2:${CI_BOT_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
+  script:
+    # Use the repo-local .releaserc.json if present, otherwise the shared one.
+    - rm -f release.env
+    - test -f .releaserc.json || cp "${CI_TEMPLATES_DIR}/config/.releaserc.json" .releaserc.json
+    - semantic-release
+    - test -f release.env || echo "NEW_RELEASE_PUBLISHED=false" > release.env
+  artifacts:
+    reports:
+      dotenv: release.env
+    paths:
+      - CHANGELOG.md
+    expire_in: 1 month
+
+# -----------------------------------------------------------------------------
+# 2a. PUBLISH to TFE/TFC private module registry (MODULE_REGISTRY=tfe)
+# -----------------------------------------------------------------------------
+publish:tfe:
+  stage: publish
+  image:
+    name: "$TERRAFORM_IMAGE"
+    entrypoint: [""]
+  needs:
+    - job: release:semantic
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push" && $MODULE_REGISTRY == "tfe" && $NEW_RELEASE_PUBLISHED == "true"'
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+  script:
+    - bash "${CI_TEMPLATES_DIR}/scripts/tfe-publish.sh"
+
+# -----------------------------------------------------------------------------
+# 2b. PUBLISH to this project's GitLab Terraform Module Registry
+#     (MODULE_REGISTRY=gitlab) — uses the git tag version, no extra infra.
+# -----------------------------------------------------------------------------
+publish:gitlab:
+  stage: publish
+  image:
+    name: "$TERRAFORM_IMAGE"
+    entrypoint: [""]
+  needs:
+    - job: release:semantic
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push" && $MODULE_REGISTRY == "gitlab" && $NEW_RELEASE_PUBLISHED == "true"'
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+  script:
+    - bash "${CI_TEMPLATES_DIR}/scripts/gitlab-publish.sh"

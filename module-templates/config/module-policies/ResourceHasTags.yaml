@@ -1,0 +1,19 @@
+# Custom checkov policy: every taggable resource must carry the mandatory tags.
+# Used by the remote-module-check job via --external-checks-dir.
+#
+# Adjust the required tag keys to match your org's tagging standard.
+metadata:
+  id: "CKV_ORG_TAGS_1"
+  name: "Resources must define mandatory tags (Environment, Owner, ManagedBy)"
+  category: "GENERAL_SECURITY"
+  severity: "MEDIUM"
+definition:
+  cond_type: "attribute"
+  resource_types:
+    - "aws_db_instance"
+    - "aws_db_subnet_group"
+    - "aws_instance"
+    - "aws_s3_bucket"
+    - "aws_security_group"
+  attribute: "tags"
+  operator: "exists"

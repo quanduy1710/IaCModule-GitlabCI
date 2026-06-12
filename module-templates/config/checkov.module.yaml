@@ -1,0 +1,22 @@
+# Checkov config — STATIC CODE CHECK (tf:static-check) on the module source.
+#
+# NOTE on severities: severity-based gating (--hard-fail-on HIGH,CRITICAL /
+# --soft-fail-on MEDIUM) requires checkov to know each check's severity. In OSS
+# checkov, severities are populated when a Prisma Cloud / Bridgecrew API key is
+# provided via the BC_API_KEY CI/CD variable. Without it, set hard-fail by
+# specific check IDs instead (see 'hard-fail-on' override in the consumer repo),
+# or rely on the curated skip-check list below.
+framework:
+  - terraform
+directory:
+  - .
+compact: true
+quiet: true
+download-external-modules: false
+# Module source itself has no examples/state — keep the scan tight.
+skip-path:
+  - examples
+  - .terraform
+# Add IDs here that are not meaningful for a reusable module (no provider creds, etc.)
+skip-check:
+  - CKV_TF_1   # "module should be versioned" — N/A for the module's own source

@@ -1,0 +1,119 @@
+# =============================================================================
+# Terraform Module CI/CD — entrypoint template
+#
+# Consumer module repos include THIS file. It wires together the two pipelines:
+#   * ci-mr-opened.yml    -> runs on MRs targeting main (validation/scan/docs)
+#   * ci-main-release.yml -> runs on push to main after an MR merges (release/publish)
+#
+# Usage in a module repo (e.g. tf-aws-rds/.gitlab-ci.yml):
+#
+#   include:
+#     - project: 'platform/gitlab-ci-iac-templates'
+#       ref: v1.0.0
+#       file: '/templates/module.gitlab-ci.yml'
+#
+# NO custom Docker image required: each job runs on the public image of its tool
+# and pulls the shared scripts/configs from this templates repo at runtime
+# (see the .ci_bootstrap anchor below).
+# =============================================================================
+
+include:
+  - local: '/templates/ci-mr-opened.yml'
+  - local: '/templates/ci-main-release.yml'
+
+stages:
+  - validate        # mr validation, sensitive data, terraform fmt
+  - scan            # static code check, remote module check
+  - docs            # terraform-docs generation
+  - release         # semantic-release: changelog + version bump
+  - publish         # publish to a private module registry (TFE or GitLab)
+
+variables:
+  # ---- Where to pull shared scripts/configs from (this templates repo) -------
+  # Keep CI_TEMPLATES_REF in sync with the `ref:` in your include above.
+  CI_TEMPLATES_PATH: "platform/gitlab-ci-iac-templates"
+  CI_TEMPLATES_REF: "v1.0.0"
+  # Cloned OUTSIDE the project dir so it is never picked up by scans.
+  CI_TEMPLATES_DIR: "/tmp/ci-templates"
+  # Token used to clone the templates repo. CI_JOB_TOKEN works when the templates
+  # project allows this project in its job-token allowlist; otherwise set a PAT.
+  CI_TEMPLATES_TOKEN: "$CI_JOB_TOKEN"
+
+  # ---- Public tool images (override to pin/replace any of them) --------------
+  DANGER_IMAGE: "ruby:3.2"
+  GITLEAKS_IMAGE: "zricethezav/gitleaks:latest"
+  TERRAFORM_IMAGE: "hashicorp/terraform:1.9.5"
+  CHECKOV_IMAGE: "bridgecrew/checkov:latest"
+  NODE_IMAGE: "node:20"
+
+  # ---- Tool versions installed at runtime ------------------------------------
+  TERRAFORM_DOCS_VERSION: "0.19.0"
+
+  # ---- Quality gates (overridable per repo) ----------------------------------
+  MR_MAX_CHANGED_LINES: "400"
+  MR_WARN_CHANGED_LINES: "200"
+  MR_MAX_COMMITS: "20"
+  MR_MAX_CHANGED_FILES: "40"
+
+  # ---- Module registry selection ---------------------------------------------
+  # "tfe"    -> publish:tfe    (TFE/TFC private module registry)
+  # "gitlab" -> publish:gitlab (this project's GitLab Terraform Module Registry)
+  MODULE_REGISTRY: "gitlab"
+  TFE_HOST: "https://app.terraform.io"   # used only when MODULE_REGISTRY=tfe
+
+# Single source of truth for when ANY pipeline runs (prevents duplicate pipelines).
+workflow:
+  rules:
+    # MR pipelines: only merge requests targeting main
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
+    # Release pipeline: a push landing on main (i.e. an MR was merged)
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+    - when: never
+
+default:
+  tags:
+    - docker
+
+# -----------------------------------------------------------------------------
+# Reusable before_script fragments (consumed via !reference in the job files).
+# -----------------------------------------------------------------------------
+
+# Install base utilities (portable across alpine/debian) + clone this templates
+# repo so jobs can use ${CI_TEMPLATES_DIR}/scripts and /config.
+.ci_bootstrap:
+  before_script:
+    - |
+      set -e
+      if command -v apk >/dev/null 2>&1; then
+        apk add --no-cache bash git curl jq tar >/dev/null
+      elif command -v apt-get >/dev/null 2>&1; then
+        apt-get update -qq >/dev/null && apt-get install -y -qq bash git curl jq tar >/dev/null
+      fi
+    - |
+      set -e
+      rm -rf "$CI_TEMPLATES_DIR"
+      git clone --depth 1 --branch "$CI_TEMPLATES_REF" \
+        "https://gitlab-ci-token:${CI_TEMPLATES_TOKEN}@${CI_SERVER_HOST}/${CI_TEMPLATES_PATH}.git" \
+        "$CI_TEMPLATES_DIR"
+
+# Install the terraform-docs binary (for images that don't ship it).
+.install_terraform_docs:
+  before_script:
+    - |
+      set -e
+      curl -fsSL "https://github.com/terraform-docs/terraform-docs/releases/download/v${TERRAFORM_DOCS_VERSION}/terraform-docs-v${TERRAFORM_DOCS_VERSION}-linux-amd64.tar.gz" \
+        | tar -xz -C /usr/local/bin terraform-docs
+      chmod +x /usr/local/bin/terraform-docs
+
+# Install semantic-release + plugins (on the node image).
+.install_semantic_release:
+  before_script:
+    - npm install -g
+        semantic-release
+        @semantic-release/commit-analyzer
+        @semantic-release/release-notes-generator
+        @semantic-release/changelog
+        @semantic-release/exec
+        @semantic-release/git
+        @semantic-release/gitlab
+        conventional-changelog-conventionalcommits

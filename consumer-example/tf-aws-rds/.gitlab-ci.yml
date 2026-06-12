@@ -1,0 +1,38 @@
+# tf-aws-rds — module repo CI/CD.
+# All pipeline logic lives in the central templates repo; this file just wires
+# it in and (optionally) overrides defaults. No custom Docker image needed.
+
+include:
+  - project: 'platform/gitlab-ci-iac-templates'
+    ref: v1.0.0                                   # pin to a tag for reproducibility
+    file: '/templates/module.gitlab-ci.yml'
+
+# ---- Optional per-repo overrides -------------------------------------------
+variables:
+  # Keep CI_TEMPLATES_REF aligned with the include `ref:` above (used to clone
+  # the shared scripts/configs at runtime).
+  CI_TEMPLATES_REF: "v1.0.0"
+
+  # Where to publish: "gitlab" (this project's registry) or "tfe".
+  MODULE_REGISTRY: "gitlab"
+
+  MR_MAX_CHANGED_LINES: "500"
+
+  # Module identity is auto-derived as system=aws, name=rds from "tf-aws-rds".
+  # Override only if your naming differs:
+  # TF_MODULE_SYSTEM: "aws"
+  # TF_MODULE_NAME: "rds"
+
+# Required CI/CD variables (Settings > CI/CD > Variables), masked & protected:
+#   CI_BOT_TOKEN  — Project Access Token (role Developer+, scopes: api,
+#                   write_repository). Used by Danger, fmt/docs autocommit,
+#                   and semantic-release.
+#
+# Only when MODULE_REGISTRY=tfe:
+#   TFE_TOKEN, TFE_ORG  (and optionally TFE_HOST)
+#
+# Optional:
+#   CI_BOT_USERNAME / CI_BOT_NAME / CI_BOT_EMAIL — identity for bot commits.
+#   CI_TEMPLATES_TOKEN — PAT to clone the templates repo if CI_JOB_TOKEN is not
+#                        allowlisted by the templates project.
+#   BC_API_KEY    — enables checkov severity-based gating (HIGH/CRITICAL/MEDIUM).

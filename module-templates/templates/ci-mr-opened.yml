@@ -1,0 +1,144 @@
+# =============================================================================
+# ci-mr-opened — Merge Request pipeline for Terraform modules
+#
+# Triggered on merge requests targeting main (see workflow:rules). Every job
+# runs on the PUBLIC image of its tool and pulls shared scripts/configs from the
+# templates repo via the .ci_bootstrap before_script (clone into /tmp).
+#
+# Two jobs (tf:fmt, docs:generate) commit back to the MR source branch and need
+# CI_BOT_TOKEN (Project Access Token, write_repository, Developer+).
+# =============================================================================
+
+.mr_rules: &mr_rules
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
+
+# Git identity + authenticated remote for jobs that push back to the MR.
+.git_push_setup: &git_push_setup
+  - git config user.email "${CI_BOT_EMAIL:-ci-bot@noreply.local}"
+  - git config user.name "${CI_BOT_NAME:-gitlab-ci-bot}"
+  - git remote set-url origin
+      "https://oauth2:${CI_BOT_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
+  - git fetch origin "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"
+  - git checkout "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"
+
+# -----------------------------------------------------------------------------
+# 1. MR VALIDATION (Danger) — title/description/size/commits/files + branch flow
+# -----------------------------------------------------------------------------
+mr:validation:
+  stage: validate
+  image: "$DANGER_IMAGE"
+  <<: *mr_rules
+  variables:
+    DANGER_GITLAB_API_TOKEN: "$CI_BOT_TOKEN"
+    DANGER_GITLAB_HOST: "$CI_SERVER_HOST"
+    DANGER_GITLAB_API_BASE_URL: "$CI_API_V4_URL"
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+    - gem install --no-document danger danger-gitlab
+  script:
+    - danger --dangerfile="${CI_TEMPLATES_DIR}/config/Dangerfile"
+        --fail-on-errors=true --verbose
+
+# -----------------------------------------------------------------------------
+# 2. SENSITIVE DATA DETECTION (gitleaks) — scan only the MR commit range
+# -----------------------------------------------------------------------------
+mr:sensitive-data:
+  stage: validate
+  image:
+    name: "$GITLEAKS_IMAGE"
+    entrypoint: [""]
+  <<: *mr_rules
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+  script:
+    - bash "${CI_TEMPLATES_DIR}/scripts/gitleaks-scan.sh"
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - gitleaks-report.json
+    reports:
+      sast: gitleaks-report.json
+
+# -----------------------------------------------------------------------------
+# 3. TERRAFORM FMT — check formatting; auto-fix + commit back to MR if needed
+# -----------------------------------------------------------------------------
+tf:fmt:
+  stage: validate
+  image:
+    name: "$TERRAFORM_IMAGE"
+    entrypoint: [""]
+  <<: *mr_rules
+  variables:
+    GIT_DEPTH: "0"
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+    - *git_push_setup
+  script:
+    - bash "${CI_TEMPLATES_DIR}/scripts/tf-fmt-autocommit.sh"
+
+# -----------------------------------------------------------------------------
+# 4. STATIC CODE CHECK (checkov) — scan module source.
+#    Fail on HIGH/CRITICAL, warn (soft-fail) on MEDIUM/LOW.
+# -----------------------------------------------------------------------------
+tf:static-check:
+  stage: scan
+  image:
+    name: "$CHECKOV_IMAGE"
+    entrypoint: [""]
+  <<: *mr_rules
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+  script:
+    - checkov
+        --directory .
+        --config-file "${CI_TEMPLATES_DIR}/config/checkov.module.yaml"
+        --hard-fail-on HIGH,CRITICAL
+        --soft-fail-on MEDIUM,LOW
+        --output cli --output junitxml --output-file-path console,checkov-static.xml
+  artifacts:
+    when: always
+    expire_in: 1 week
+    reports:
+      junit: checkov-static.xml/results_junitxml.xml
+
+# -----------------------------------------------------------------------------
+# 5. REMOTE MODULE CHECK (checkov) — validate the module as a consumer uses it
+#    (examples/), plus the input/output/default contract via terraform-docs+jq.
+# -----------------------------------------------------------------------------
+tf:remote-module-check:
+  stage: scan
+  image:
+    name: "$CHECKOV_IMAGE"
+    entrypoint: [""]
+  <<: *mr_rules
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+    - !reference [.install_terraform_docs, before_script]
+  script:
+    - bash "${CI_TEMPLATES_DIR}/scripts/remote-module-check.sh"
+  artifacts:
+    when: always
+    expire_in: 1 week
+    reports:
+      junit: checkov-remote.xml/results_junitxml.xml
+
+# -----------------------------------------------------------------------------
+# 6. DOCUMENT GENERATION (terraform-docs) — inject inputs/outputs table into
+#    README.md and commit back to the MR source branch.
+# -----------------------------------------------------------------------------
+docs:generate:
+  stage: docs
+  image:
+    name: "$TERRAFORM_IMAGE"
+    entrypoint: [""]
+  <<: *mr_rules
+  variables:
+    GIT_DEPTH: "0"
+  before_script:
+    - !reference [.ci_bootstrap, before_script]
+    - !reference [.install_terraform_docs, before_script]
+    - *git_push_setup
+  script:
+    - bash "${CI_TEMPLATES_DIR}/scripts/docs-generate.sh"

@@ -1,0 +1,17 @@
+# gitleaks config for Terraform module repos.
+# Extends the upstream default ruleset and adds Terraform-flavoured allowlists.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Global allowlist for Terraform module repos"
+paths = [
+  '''(.*/)?\.terraform/.*''',
+  '''(.*/)?\.terraform\.lock\.hcl''',
+  '''(.*/)?examples/.*\.tfvars\.example''',
+  '''(.*/)?README\.md''',
+]
+# Common non-secret placeholders that show up in example tfvars / docs.
+regexes = [
+  '''(?i)(example|dummy|changeme|placeholder|xxxx+|<.*>)''',
+]

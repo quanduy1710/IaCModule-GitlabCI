@@ -1,0 +1,16 @@
+# Checkov config — REMOTE MODULE CHECK (tf:remote-module-check) on examples/.
+#
+# Scans the module as a consumer composes it: real inputs, resolved defaults,
+# downloaded child modules. This catches security/tagging problems that only
+# appear once the module is wired into a usage.
+framework:
+  - terraform
+directory:
+  - examples
+compact: true
+quiet: true
+# Resolve the module the way a consumer would.
+download-external-modules: true
+evaluate-variables: true
+skip-path:
+  - .terraform

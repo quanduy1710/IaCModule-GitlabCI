@@ -1,0 +1,77 @@
+# Dangerfile — Merge Request hygiene rules for Terraform module repos.
+# Run by the mr:validation job (danger-ruby) against the GitLab MR.
+#
+# Thresholds come from CI/CD variables so each repo can tune them without
+# editing this file (see module.gitlab-ci.yml).
+
+def env_int(name, default)
+  (ENV[name] || default).to_i
+end
+
+MAX_LINES   = env_int("MR_MAX_CHANGED_LINES", "400")
+WARN_LINES  = env_int("MR_WARN_CHANGED_LINES", "200")
+MAX_COMMITS = env_int("MR_MAX_COMMITS", "20")
+MAX_FILES   = env_int("MR_MAX_CHANGED_FILES", "40")
+
+mr            = gitlab.mr_json
+source_branch = mr["source_branch"]
+target_branch = mr["target_branch"]
+title         = mr["title"].to_s
+description    = mr["description"].to_s
+
+# ---------------------------------------------------------------------------
+# Branch flow: a hotfix/* branch may ONLY target main.
+# ---------------------------------------------------------------------------
+if source_branch.start_with?("hotfix/") && target_branch != "main"
+  fail("`hotfix/*` branches may only be merged into `main` (this MR targets `#{target_branch}`).")
+end
+
+# ---------------------------------------------------------------------------
+# Title: not a draft/WIP, reasonably descriptive, conventional-commit style.
+# ---------------------------------------------------------------------------
+if title =~ /\A(\[?WIP\]?|Draft:)/i
+  fail("MR is marked WIP/Draft — mark it ready before review.")
+end
+unless title =~ /\A(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\(.+\))?!?: .+/
+  warn("MR title should follow Conventional Commits, e.g. `feat(rds): add multi-az support` "\
+       "(this drives semantic-release).")
+end
+fail("MR title is too short.") if title.strip.length < 10
+
+# ---------------------------------------------------------------------------
+# Description: must explain the change.
+# ---------------------------------------------------------------------------
+if description.strip.length < 20
+  fail("Please add a meaningful MR description (what changed and why).")
+end
+
+# ---------------------------------------------------------------------------
+# Size: lines changed, commit count, files changed.
+# ---------------------------------------------------------------------------
+changed_lines = git.insertions + git.deletions
+changed_files = git.modified_files.size + git.added_files.size + git.deleted_files.size
+commit_count  = git.commits.size
+
+if changed_lines > MAX_LINES
+  fail("This MR changes #{changed_lines} lines (> #{MAX_LINES}). Please split it into smaller MRs.")
+elsif changed_lines > WARN_LINES
+  warn("This MR changes #{changed_lines} lines (> #{WARN_LINES}). Consider splitting it.")
+end
+
+if commit_count > MAX_COMMITS
+  fail("This MR has #{commit_count} commits (> #{MAX_COMMITS}). Squash before merging.")
+end
+
+if changed_files > MAX_FILES
+  warn("This MR touches #{changed_files} files (> #{MAX_FILES}). Large surface area — review carefully.")
+end
+
+# ---------------------------------------------------------------------------
+# Nudges specific to Terraform modules.
+# ---------------------------------------------------------------------------
+touched_tf = (git.modified_files + git.added_files).any? { |f| f.end_with?(".tf") }
+if touched_tf && !(git.modified_files + git.added_files).include?("README.md")
+  message("Heads up: `.tf` files changed but README.md was not — the docs:generate job will update it.")
+end
+
+message("Thanks! ✅ MR validation finished.")
