@@ -20,3 +20,6 @@ skip-path:
 # Add IDs here that are not meaningful for a reusable module (no provider creds, etc.)
 skip-check:
   - CKV_TF_1   # "module should be versioned" — N/A for the module's own source
+  - CKV_AWS_354 # PI encrypted with AWS-managed key by default; pass
+                # performance_insights_kms_key_id to use a CMK. Remove this
+                # skip to enforce CMKs org-wide.

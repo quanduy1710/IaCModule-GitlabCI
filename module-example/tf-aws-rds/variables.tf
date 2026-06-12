@@ -80,6 +80,12 @@ variable "performance_insights_enabled" {
   default     = true
 }
 
+variable "performance_insights_kms_key_id" {
+  description = "KMS key ARN to encrypt Performance Insights data. Null uses the default AWS-managed key."
+  type        = string
+  default     = null
+}
+
 variable "monitoring_interval" {
   description = "Enhanced Monitoring interval in seconds. 0 disables Enhanced Monitoring; the module creates the required IAM monitoring role when enabled."
   type        = number

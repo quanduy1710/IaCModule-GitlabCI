@@ -30,9 +30,10 @@ resource "aws_db_instance" "this" {
   publicly_accessible    = var.publicly_accessible
   parameter_group_name   = local.is_postgres ? aws_db_parameter_group.logging[0].name : null
 
-  performance_insights_enabled = var.performance_insights_enabled
-  monitoring_interval          = var.monitoring_interval
-  monitoring_role_arn          = local.monitoring_enabled ? aws_iam_role.monitoring[0].arn : null
+  performance_insights_enabled    = var.performance_insights_enabled
+  performance_insights_kms_key_id = var.performance_insights_enabled ? var.performance_insights_kms_key_id : null
+  monitoring_interval             = var.monitoring_interval
+  monitoring_role_arn             = local.monitoring_enabled ? aws_iam_role.monitoring[0].arn : null
 
   storage_encrypted = var.storage_encrypted
   kms_key_id        = var.kms_key_id
